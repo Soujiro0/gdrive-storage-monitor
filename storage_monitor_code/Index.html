@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Google Storage Monitoring</title>
+  <style>
+    /* CSS Variables for Dynamic Theming */
+    :root {
+      --bg: #f8f9fa;
+      --card-bg: #ffffff;
+      --text-main: #202124;
+      --text-sub: #5f6368;
+      --border: #dadce0;
+      --card-shadow: 0 1px 3px rgba(60,64,67,0.08);
+      --bar-bg: #e8eaed;
+      --bar-border: #ffffff;
+      --tooltip-bg: #202124;
+      --tooltip-text: #ffffff;
+      --btn-hover: #f1f3f4;
+      --blue: #1a73e8;
+      --green-bg: #e6f4ea;
+      --green-text: #137333;
+    }
+
+    [data-theme="dark"] {
+      --bg: #111111;
+      --card-bg: #202124;
+      --text-main: #e8eaed;
+      --text-sub: #9aa0a6;
+      --border: #3c4043;
+      --card-shadow: none;
+      --bar-bg: #3c4043;
+      --bar-border: #202124;
+      --tooltip-bg: #e8eaed;
+      --tooltip-text: #202124;
+      --btn-hover: #303134;
+      --blue: #8ab4f8;
+      --green-bg: #13231a;
+      --green-text: #81c995;
+    }
+
+    /* Base Styles */
+    body {
+      background-color: var(--bg);
+      color: var(--text-main);
+      font-family: "Google Sans", Roboto, Arial, sans-serif;
+      margin: 0;
+      padding: 40px 20px;
+      min-height: 100vh;
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+
+    .container { max-width: 1200px; margin: 0 auto; }
+
+    /* Header & Controls */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 40px;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    
+    .title-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .title-group h2 { margin: 0; font-weight: 500; font-size: 1.5rem; letter-spacing: -0.02em; }
+    
+    .live-badge {
+      display: flex; align-items: center; gap: 6px; padding: 4px 8px;
+      border-radius: 6px; background-color: var(--green-bg);
+    }
+    .live-dot {
+      width: 8px; height: 8px; border-radius: 50%; background-color: var(--green-text);
+      transition: opacity 0.3s ease-in-out;
+    }
+    .live-badge span { font-size: 0.7rem; font-weight: 600; color: var(--green-text); letter-spacing: 0.05em; }
+    
+    .controls { display: flex; align-items: center; gap: 12px; }
+    
+    button {
+      background-color: var(--card-bg);
+      border: 1px solid var(--border);
+      color: var(--text-sub);
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: var(--card-shadow);
+      transition: all 0.2s ease;
+      outline: none;
+    }
+    button:hover { background-color: var(--btn-hover); }
+    
+    .btn-theme { width: 36px; height: 36px; border-radius: 50%; }
+    .btn-refresh {
+      padding: 8px 16px; border-radius: 8px; font-size: 0.85rem; font-weight: 500;
+      color: var(--blue); gap: 8px;
+    }
+    .btn-refresh:disabled { color: var(--text-sub); cursor: default; }
+
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+    .icon-spin { animation: spin 1s linear infinite; }
+
+    /* Grid Layout */
+    .dashboard-grid {
+      display: grid; grid-template-columns: 1fr; gap: 24px;
+    }
+    @media (min-width: 768px) { .dashboard-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (min-width: 1024px) { .dashboard-grid { grid-template-columns: repeat(3, 1fr); } }
+
+    /* Cards */
+    .card {
+      background-color: var(--card-bg);
+      border-radius: 16px; padding: 24px;
+      border: 1px solid var(--border);
+      box-shadow: var(--card-shadow);
+      display: flex; flex-direction: column;
+      transition: all 0.3s ease;
+    }
+    
+    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .card-title { font-size: 1.2rem; font-weight: 500; }
+    .card-pct { font-size: 1.1rem; font-weight: 600; }
+    
+    .card-usage { display: flex; align-items: baseline; gap: 8px; margin-bottom: 20px; }
+    .card-usage-big { font-size: 2.5rem; font-weight: 400; line-height: 1; }
+    .card-usage-small { font-size: 1.1rem; color: var(--text-sub); font-weight: 500; }
+
+    /* Progress Bar */
+    .progress-bar {
+      display: flex; width: 100%; background-color: var(--bar-bg);
+      border-radius: 10px; height: 14px; margin-bottom: 20px;
+    }
+    .segment { height: 100%; transition: width 1s cubic-bezier(0.4, 0, 0.2, 1); position: relative; cursor: pointer; }
+    .segment-drive { background-color: #4285f4; }
+    .segment-photos { background-color: #fbbc04; }
+
+    /* Tooltips */
+    .tooltip-text {
+      visibility: hidden; background-color: var(--tooltip-bg); color: var(--tooltip-text);
+      text-align: center; padding: 6px 12px; border-radius: 6px; position: absolute;
+      z-index: 100; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+      opacity: 0; transition: opacity 0.2s; font-size: 0.75rem; font-weight: 500; white-space: nowrap;
+    }
+    .segment:hover .tooltip-text { visibility: visible; opacity: 1; }
+
+    /* Footer / Legend */
+    .legend { display: flex; gap: 24px; font-size: 0.85rem; color: var(--text-sub); margin-bottom: 24px; font-weight: 500; }
+    .legend-item { display: flex; align-items: center; gap: 8px; }
+    .card-footer { margin-top: auto; font-size: 0.75rem; color: var(--text-sub); border-top: 1px solid var(--border); padding-top: 16px; }
+  </style>
+</head>
+<body data-theme="dark">
+  <div class="container">
+    
+    <div class="header">
+      <div class="title-group">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--blue)"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+        <h2>Google Storage Monitoring</h2>
+        <div class="live-badge">
+          <div class="live-dot" id="live-dot"></div>
+          <span>LIVE</span>
+        </div>
+      </div>
+      
+      <div class="controls">
+        <button class="btn-theme" id="theme-toggle" title="Toggle Theme">
+          <svg id="theme-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+        <button class="btn-refresh" id="refresh-btn">
+          <svg id="refresh-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          <span id="refresh-text">Refresh</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="dashboard-grid" id="grid">
+      </div>
+
+  </div>
+
+  <script>
+    // ==========================================
+    // CONFIGURATION
+    // Paste your deployed Apps Script URL below
+    // ==========================================
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxF8HVNThS83G-q0Aza92RCJxa4VocMq_ii2hwt6xMUayQpWE65bBKEeK0uokD4Mto-ow/exec"; 
+
+    // DOM Elements
+    const body = document.body;
+    const themeToggle = document.getElementById('theme-toggle');
+    const themeIcon = document.getElementById('theme-icon');
+    const refreshBtn = document.getElementById('refresh-btn');
+    const refreshIcon = document.getElementById('refresh-icon');
+    const refreshText = document.getElementById('refresh-text');
+    const liveDot = document.getElementById('live-dot');
+    const grid = document.getElementById('grid');
+
+    let isFetching = false;
+
+    // SVG Strings for dynamic rendering
+    const sunSvg = `<path d="M12 3v1"/><path d="M12 20v1"/><path d="M4.22 4.22l.71.71"/><path d="M19.07 19.07l.71.71"/><path d="M1 12h1"/><path d="M20 12h1"/><path d="M4.22 19.78l.71-.71"/><path d="M19.07 4.93l.71-.71"/><circle cx="12" cy="12" r="4"/>`;
+    const moonSvg = `<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>`;
+    const driveSvg = `<path d="M22 12H2"/><path d="M5.45 5.11 2 12v6a2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/>`;
+    const photoSvg = `<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>`;
+
+    // Theme Logic
+    themeToggle.addEventListener('click', () => {
+      if (body.getAttribute('data-theme') === 'dark') {
+        body.setAttribute('data-theme', 'light');
+        themeIcon.innerHTML = moonSvg;
+      } else {
+        body.setAttribute('data-theme', 'dark');
+        themeIcon.innerHTML = sunSvg;
+      }
+    });
+
+    // Fetch and Render Logic
+    async function fetchStorageLogs() {
+      if (isFetching) return;
+      isFetching = true;
+      
+      // Update UI for loading state
+      refreshIcon.classList.add('icon-spin');
+      refreshText.innerText = 'Syncing...';
+      refreshBtn.disabled = true;
+      liveDot.style.opacity = '0.3';
+
+      try {
+        const response = await fetch(SCRIPT_URL, { redirect: 'follow', cache: 'no-cache' });
+        const data = await response.json();
+        renderCards(data);
+      } catch (err) {
+        console.error('Error fetching data:', err);
+      } finally {
+        setTimeout(() => {
+          isFetching = false;
+          refreshIcon.classList.remove('icon-spin');
+          refreshText.innerText = 'Refresh';
+          refreshBtn.disabled = false;
+          liveDot.style.opacity = '1';
+        }, 800);
+      }
+    }
+
+    function renderCards(logs) {
+      grid.innerHTML = logs.map((log) => {
+        // Data calculations identical to React
+        const limitGB = log.limit_bytes ? (log.limit_bytes / (1024 ** 3)).toFixed(0) : 15;
+        const totalUsedGB = parseFloat(log['used_bytes (GB)']) || 0;
+        const mediaGB = parseFloat(log['photo_bytes (GB)']) || 0;
+        const driveGB = Math.max(0, (totalUsedGB - mediaGB)).toFixed(2);
+        const freeGB = Math.max(0, limitGB - totalUsedGB).toFixed(2);
+        const overallPct = parseFloat(log.percentage) || 0;
+
+        const drivePct = (driveGB / limitGB) * 100;
+        const photosPct = (mediaGB / limitGB) * 100;
+        
+        const pctColor = overallPct > 90 ? '#ea4335' : overallPct > 75 ? '#fbbc04' : 'var(--text-sub)';
+
+        // Timestamp formatting
+        const dateObj = new Date(log['last_updated (Simplified)']);
+        const formattedDate = dateObj.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
+
+        // CSS logic for rounded corners of segments
+        const driveRadius = drivePct >= 100 ? '10px' : '10px 0 0 10px';
+        const photoBorder = drivePct > 0 ? '2px solid var(--bar-border)' : 'none';
+        const photoRadius = (drivePct === 0 && photosPct >= 100) ? '10px' : (drivePct + photosPct) >= 100 ? '0 10px 10px 0' : drivePct === 0 ? '10px 0 0 10px' : '0';
+
+        return `
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">${log.account_name || log.account}</div>
+              <div class="card-pct" style="color: ${pctColor}">${log.percentage}%</div>
+            </div>
+            
+            <div class="card-usage">
+              <span class="card-usage-big">${totalUsedGB}</span>
+              <span class="card-usage-small">GB / ${limitGB} GB</span>
+            </div>
+            
+            <div class="progress-bar">
+              ${drivePct > 0 ? `
+                <div class="segment segment-drive" style="width: ${Math.min(drivePct, 100)}%; border-radius: ${driveRadius};">
+                  <div class="tooltip-text">Google Drive: ${driveGB} GB</div>
+                </div>` : ''}
+              
+              ${photosPct > 0 ? `
+                <div class="segment segment-photos" style="width: ${Math.min(photosPct, 100)}%; border-left: ${photoBorder}; border-radius: ${photoRadius};">
+                  <div class="tooltip-text">Google Photos: ${mediaGB} GB</div>
+                </div>` : ''}
+            </div>
+
+            <div class="legend">
+              <div class="legend-item">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4285f4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${driveSvg}</svg>
+                Drive
+              </div>
+              <div class="legend-item">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fbbc04" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${photoSvg}</svg>
+                Photos
+              </div>
+            </div>
+            
+            <div class="card-footer">Updated ${formattedDate}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Initialize fetching & polling
+    refreshBtn.addEventListener('click', fetchStorageLogs);
+    fetchStorageLogs();
+    setInterval(fetchStorageLogs, 15000);
+
+  </script>
+</body>
+</html>
